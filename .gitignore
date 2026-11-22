@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3
+.git/
+media/
+staticfiles/
+node_modules/
+python_modules
+.wrangler
+.venv-workers

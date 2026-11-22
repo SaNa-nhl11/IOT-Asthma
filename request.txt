@@ -1,1 +1,6 @@
 ssh -p 443 -R0:127.0.0.1:8000 a.pinggy.io
+
+cd frontend/my-react-app-folder
+npm run dev
+
+uv run manage.py runserver

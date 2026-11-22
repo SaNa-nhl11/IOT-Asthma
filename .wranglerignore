@@ -1,0 +1,15 @@
+.venv/
+.venv-workers/
+.wrangler/
+.git/
+frontend/
+wokwi/
+db.sqlite3
+__pycache__/
+*.pyc
+test_sensor_sender.py
+README.md
+request.txt
+uv.lock
+pylock.toml
+python_modules

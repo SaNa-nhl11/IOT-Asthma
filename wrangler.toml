@@ -1,0 +1,9 @@
+name = "my-django-backend"
+main = "src/worker_entry.py"
+compatibility_date = "2026-09-01"
+compatibility_flags = ["python_workers"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "iot"
+database_id = "059d1d22-8aaa-430f-89de-c51dfe3e0d1a"

@@ -12,8 +12,7 @@ SECRET_KEY = 'django-insecure-82uu#-bn4p9cf7$c%fcuz!*3)3#v^818oav%&4(3rxlrj&2@eu
 
 DEBUG = True
 
-ALLOWED_HOSTS = ['*']  # <-- UPDATED (allows local network & ngrok requests)
-
+ALLOWED_HOSTS = [".workers.dev", "localhost", "127.0.0.1", "*" ]  # <-- UPDATED (allows local network & ngrok requests)
 
 # Application definition
 
@@ -65,8 +64,8 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django_cf.db.backends.d1',
+        'CLOUDFLARE_BINDING': 'DB',
     }
 }
 
