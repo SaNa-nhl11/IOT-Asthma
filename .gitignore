@@ -10,3 +10,10 @@ node_modules/
 python_modules
 .wrangler
 .venv-workers
+
+# Local credentials and Streamlit secrets
+keys.txt
+.env
+.env.*
+!.env.example
+**/.streamlit/secrets.toml

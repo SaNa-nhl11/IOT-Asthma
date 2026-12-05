@@ -1,0 +1,5 @@
+Modèle,Accuracy,F1 macro,Rappel 'Élevé',F1 CV (5 plis)
+Random Forest,0.896,0.826,0.531,0.837
+Decision Tree,0.872,0.799,0.704,0.807
+Logistic Regression,0.603,0.523,0.642,0.505
+KNN,0.878,0.759,0.333,0.769
