@@ -1,3 +1,4 @@
+import hmac
 import os
 import re
 import threading
@@ -7,7 +8,13 @@ import joblib
 import pandas as pd
 import requests
 import streamlit as st
+from dashboard_auth import PasswordHashError, verify_password
 from phase3_predict import is_valid, predict
+from sensor_freshness import (
+    SENSOR_STALE_AFTER_SECONDS,
+    is_sensor_stale,
+    sensor_age_seconds,
+)
 from testEmail import EmailJSAlertError, send_email_alert
 
 BASE_URL = "https://api.thingspeak.com"
@@ -56,6 +63,56 @@ def load_keys(path):
         if os.environ.get(name):
             keys[name] = os.environ[name]
     return keys
+
+
+def require_dashboard_login(keys):
+    username = keys.get("DASHBOARD_USERNAME", "")
+    password_hash = keys.get("DASHBOARD_PASSWORD_HASH", "")
+    missing = [
+        name for name, value in (
+            ("DASHBOARD_USERNAME", username),
+            ("DASHBOARD_PASSWORD_HASH", password_hash),
+        ) if not value
+    ]
+    if missing:
+        st.error(
+            "Accès bloqué : configuration d'identification manquante dans keys.txt "
+            + ", ".join(missing)
+        )
+        st.info("Génère les identifiants avec `python setup_dashboard_auth.py`.")
+        return False
+
+    if st.session_state.get("dashboard_authenticated"):
+        if st.sidebar.button("Déconnexion"):
+            st.session_state.pop("dashboard_authenticated", None)
+            st.rerun()
+        return True
+
+    st.title("Connexion au tableau de bord")
+    with st.form("dashboard_login"):
+        submitted_username = st.text_input("Identifiant")
+        submitted_password = st.text_input("Mot de passe", type="password")
+        submitted = st.form_submit_button("Se connecter")
+
+    if not submitted:
+        return False
+
+    try:
+        password_matches = verify_password(submitted_password, password_hash)
+    except PasswordHashError:
+        st.error("Le hash du mot de passe dans keys.txt est invalide.")
+        return False
+
+    username_matches = hmac.compare_digest(
+        submitted_username.encode("utf-8"),
+        username.encode("utf-8"),
+    )
+    if username_matches and password_matches:
+        st.session_state["dashboard_authenticated"] = True
+        st.rerun()
+
+    st.error("Identifiant ou mot de passe incorrect.")
+    return False
 
 
 def fetch_feeds(channel_id, read_key, limit, channel_name):
@@ -306,7 +363,25 @@ def render_dashboard(keys, history_limit, model_bundle, state, page):
         return
 
     latest_sensor = sensors.iloc[-1]
-    st.subheader("Dernières valeurs des capteurs")
+    now = pd.Timestamp.now(tz="UTC")
+    sensor_age = sensor_age_seconds(latest_sensor["created_at"], now)
+    sensor_is_stale = is_sensor_stale(latest_sensor["created_at"], now)
+
+    st.subheader(
+        "Dernière mesure reçue"
+        if sensor_is_stale
+        else "Dernières valeurs des capteurs"
+    )
+    if sensor_is_stale:
+        age_minutes, age_seconds = divmod(int(sensor_age), 60)
+        st.error(
+            "ESP32 hors ligne : aucune nouvelle mesure depuis "
+            f"{age_minutes} min {age_seconds} s. "
+            f"Seuil de détection : {SENSOR_STALE_AFTER_SECONDS} s. "
+            "Les données affichées sont anciennes; aucune nouvelle prédiction "
+            "ni alerte de risque ne sera générée."
+        )
+
     sensor_columns = st.columns(4)
     for column, sensor in zip(sensor_columns, SENSOR_FIELDS):
         label, unit = SENSOR_LABELS[sensor]
@@ -336,14 +411,18 @@ def render_dashboard(keys, history_limit, model_bundle, state, page):
         st.error(str(exc))
         return
 
-    try:
-        new_result, processing_status = process_latest_sensor(
-            sensors.iloc[-1], risks, keys, model_bundle, state
-        )
-    except ThingSpeakError as exc:
-        st.error(str(exc))
+    if sensor_is_stale:
         new_result = None
-        processing_status = "publish-failed"
+        processing_status = "stale"
+    else:
+        try:
+            new_result, processing_status = process_latest_sensor(
+                latest_sensor, risks, keys, model_bundle, state
+            )
+        except ThingSpeakError as exc:
+            st.error(str(exc))
+            new_result = None
+            processing_status = "publish-failed"
 
     if new_result is not None:
         already_present = (
@@ -403,7 +482,11 @@ def render_dashboard(keys, history_limit, model_bundle, state, page):
         f"{probability:.0%}" if not pd.isna(probability) else "indisponible"
     )
     color_class = ("low", "moderate", "high")[level]
-    st.subheader("Niveau de risque IA")
+    st.subheader(
+        "Dernier niveau de risque enregistré (mesure périmée)"
+        if sensor_is_stale
+        else "Niveau de risque IA"
+    )
     st.markdown(
         f"<div class='risk-card {color_class}'>"
         f"<span>RISQUE RESPIRATOIRE</span><strong>{label}</strong>"
@@ -411,7 +494,12 @@ def render_dashboard(keys, history_limit, model_bundle, state, page):
         unsafe_allow_html=True,
     )
 
-    if level == 2:
+    if sensor_is_stale:
+        st.warning(
+            "Ce niveau est basé sur la dernière analyse enregistrée; "
+            "il ne décrit pas l'état actuel des capteurs."
+        )
+    elif level == 2:
         st.error("🚨 ALERTE : le modèle IA signale un risque élevé.")
     elif level == 1:
         st.warning("Risque modéré : surveillez l’évolution des mesures.")
@@ -462,11 +550,15 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+keys = load_keys(KEYS_FILE)
+if not require_dashboard_login(keys):
+    st.stop()
+
 st.title("🌿 Surveillance de la qualité de l'air")
 st.caption("Lecture des capteurs · Prédiction IA · Publication du résultat")
 page = st.sidebar.radio("Navigation", ["Vue en direct", "Historique"])
 
-keys = load_keys(KEYS_FILE)
 missing_keys = [
     name for name in REQUIRED_KEYS + (WRITE_KEY,) if not keys.get(name)
 ]

@@ -1,0 +1,10 @@
+keys.txt
+**/keys.txt
+.env
+.env.*
+!.env.example
+**/.streamlit/secrets.toml
+__pycache__/
+*.py[cod]
+.venv/
+venv/

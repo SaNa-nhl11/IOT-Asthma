@@ -1,16 +1,24 @@
 # AIOT asthma risk predictor
 
-This folder contains the sensor-risk model, the Streamlit dashboard, and the
-EmailJS alert integration.
+## Dashboard login
 
-## Local setup
+1. Run `python setup_dashboard_auth.py` and enter a username and a password of
+   at least 12 characters. The password is entered without being echoed.
+2. Add the two generated `DASHBOARD_*` lines to `keys.txt`, alongside the
+   ThingSpeak and EmailJS settings. Keep `keys.txt` private; it is ignored by
+   Git.
+3. Start the dashboard with `streamlit run dashboard.py`.
 
-1. Copy `keys.example.txt` to `keys.txt` and fill in the ThingSpeak and EmailJS
-   values. Never commit `keys.txt`.
-2. Install the dependencies with `python -m pip install -r requirements.txt`.
-3. Run the dashboard with `streamlit run dashboard.py`.
-4. Run `python phase3_predict.py --demo` for an offline model check.
+The password is stored as a salted PBKDF2-HMAC-SHA256 hash. The dashboard
+fails closed if the login settings are missing. Use HTTPS when exposing it
+outside a trusted local network.
 
-The standalone ThingSpeak monitor also requires `TS_CHANNEL_ID`,
-`TS_READ_KEY` (optional for a public sensor channel), and `TS_AI_WRITE_KEY` in
-the process environment.
+## Sensor freshness
+
+The ESP32 is expected to publish a measurement every 60 seconds. The
+dashboard marks its data as stale after 120 seconds without a new measurement
+and does not run a new prediction or risk email alert from stale data.
+
+## Model test
+
+Run `python phase3_predict.py --demo` for an offline model check.
